@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube в Termux
 // @namespace    https://github.com/Mifody-07/termux-youtube-button
-// @version      1.2.1
+// @version      1.3.0
 // @description  Сохранение аудио, видео и плейлистов на телефоне
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -33,12 +33,15 @@
     }
     function track(job) {
         watching = job;
+        monitor(job, () => watching === job, show);
+    }
+    function monitor(job, current, display) {
         let revision;
         function poll() {
-            if (watching !== job) return;
+            if (!current()) return;
             const retry = () => {
-                if (watching !== job) return;
-                show('Нет связи с Termux');
+                if (!current()) return;
+                display('Нет связи с Termux');
                 setTimeout(poll, 4000);
             };
             GM_xmlhttpRequest({
@@ -46,15 +49,15 @@
                 headers: {Authorization: `Bearer ${GM_getValue('token', '')}`, 'Content-Type': 'application/json'},
                 data: JSON.stringify({job, revision}), timeout: 12000, ontimeout: retry, onerror: retry,
                 onload: response => {
-                    if (watching !== job) return;
+                    if (!current()) return;
                     if (response.status !== 200) {
-                        show('Статус недоступен. Проверь Termux');
+                        display('Статус недоступен. Проверь Termux');
                         return;
                     }
                     const state = JSON.parse(response.responseText);
                     const {label, percent, done} = state;
                     revision = state.revision;
-                    show(percent == null ? label : `${label}: ${Math.round(percent)}%`, percent, !done);
+                    display(percent == null ? label : `${label}: ${Math.round(percent)}%`, percent, !done);
                     if (!done) setTimeout(poll, revision == null ? 300 : 0);
                 },
             });
@@ -93,6 +96,12 @@
         show('Отправляю…');
         const page = location.href;
         const offline = () => { status.textContent = 'Открой Termux и запусти yd-start'; };
+        enqueue(id, playlist, audio, token, job => {
+            sessionStorage.setItem('yd-last-' + page, job);
+            if (page === location.href) track(job);
+        }, message => { status.textContent = message; }, offline);
+    }
+    function enqueue(id, playlist, audio, token, accepted, failed, offline) {
         GM_xmlhttpRequest({
             method: 'POST', url: 'http://127.0.0.1:18765/download',
             headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
@@ -101,12 +110,12 @@
             onload: ({status: code, responseText}) => {
                 if (code === 202 && responseText) {
                     const {job} = JSON.parse(responseText);
-                    sessionStorage.setItem('yd-last-' + page, job);
-                    if (page === location.href) track(job);
+                    accepted(job);
                     return;
                 }
-                status.textContent = code === 202 ? 'В очереди Termux' :
-                    code === 403 ? 'Нужен новый ключ: ▾ → Привязать' : `Ошибка ${code}`;
+                failed(code === 202 ? 'В очереди Termux' :
+                    code === 403 ? 'Нужен новый ключ: ▾ → Привязать' :
+                    code === 429 ? 'Очередь заполнена' : `Ошибка ${code}`);
             },
         });
     }
@@ -126,8 +135,75 @@
     more.setAttribute('aria-label', 'Другие варианты загрузки');
     more.style.cssText += 'border-radius:0 18px 18px 0;border-inline-start:1px solid color-mix(in srgb,currentColor 15%,transparent);vertical-align:middle';
     box.append(menu, status, bar);
+    const cards = new WeakMap();
+    const cardSelector = 'ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-video-renderer,ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytm-lockup-view-model';
+    function addCard(card, video) {
+        const old = cards.get(card);
+        if (old?.video === video && old.row.parentNode === card) return;
+        old?.row.remove();
+        const row = document.createElement('div');
+        row.style.cssText = 'position:relative;z-index:1;padding:4px 16px 8px;font:500 13px Roboto,Arial,sans-serif';
+        row.onclick = event => { event.preventDefault(); event.stopPropagation(); };
+        const options = document.createElement('span');
+        options.hidden = true;
+        const label = document.createElement('small');
+        label.style.cssText = 'display:block;line-height:1.5';
+        const progress = bar.cloneNode(false);
+        progress.hidden = true;
+        const storageKey = 'yd-card-' + video;
+        let active;
+        const follow = job => {
+            active = job;
+            monitor(job, () => row.isConnected && active === job, (text, percent, busy) => {
+                label.textContent = text;
+                progress.hidden = !busy && percent == null;
+                if (percent == null) progress.removeAttribute('value');
+                else progress.value = percent;
+            });
+        };
+        function start(audio) {
+            const token = GM_getValue('token', '') || pair();
+            if (!token) return;
+            active = null;
+            options.hidden = true;
+            label.textContent = 'Отправляю…';
+            progress.hidden = true;
+            enqueue(video, false, audio, token, job => {
+                sessionStorage.setItem(storageKey, job);
+                follow(job);
+            }, msg => { label.textContent = msg; }, () => { label.textContent = 'Запусти yd-start в Termux'; });
+        }
+        const quick = button(row, '', () => start(true));
+        quick.append(icon.cloneNode(true), 'Аудио');
+        quick.setAttribute('aria-label', 'Скачать аудио этого ролика');
+        const toggle = button(row, '⌄', () => { options.hidden = !options.hidden; });
+        toggle.setAttribute('aria-label', 'Варианты загрузки этого ролика');
+        quick.style.borderRadius = '18px 0 0 18px';
+        toggle.style.borderRadius = '0 18px 18px 0';
+        button(options, 'Скачать видео', () => start(false));
+        button(options, 'Привязать', pair);
+        row.append(options, label, progress);
+        card.append(row);
+        cards.set(card, {video, row});
+        const job = sessionStorage.getItem(storageKey);
+        if (job) follow(job);
+    }
+    function updateCards() {
+        for (const card of document.querySelectorAll(cardSelector)) {
+            if (card.querySelector(cardSelector)) continue;
+            const anchor = card.querySelector('a[href*="/watch?"], a[href^="/shorts/"]');
+            if (!anchor) {
+                cards.get(card)?.row.remove();
+                continue;
+            }
+            const url = new URL(anchor.href, location.href);
+            const video = url.searchParams.get('v') || url.pathname.split('/shorts/')[1];
+            if (/^[\w-]{11}$/.test(video || '')) addCard(card, video);
+        }
+    }
     let previous;
     function update() {
+        updateCards();
         const {video, list} = link();
         if (!video && !list) {
             previous = null;

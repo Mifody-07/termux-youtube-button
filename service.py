@@ -16,6 +16,7 @@ PORT = 18765
 jobs = queue.Queue(maxsize=24)
 token = (CONFIG / "token").read_text().strip()
 states = {}
+pending = {}
 lock = threading.Condition()
 
 
@@ -84,6 +85,9 @@ def worker():
             report(job[0], "Ошибка загрузки. Подробнее в Termux", done=True)
             print(f"Ошибка загрузки: {error}", flush=True)
         finally:
+            with lock:
+                if pending.get(job[1:]) == job[0]:
+                    del pending[job[1:]]
             jobs.task_done()
 
 
@@ -119,10 +123,14 @@ class Handler(BaseHTTPRequestHandler):
             pattern = {"video": r"[\w-]{11}", "playlist": r"[\w-]{2,150}"}[kind]
             if type(audio) is not bool or not re.fullmatch(pattern, item, re.ASCII):
                 return self.send_error(400)
-            job_id = secrets.token_hex(8)
+            key = (kind, item, audio)
             with lock:
-                jobs.put_nowait((job_id, kind, item, audio))
-                report(job_id, "В очереди")
+                job_id = pending.get(key)
+                if not job_id:
+                    job_id = secrets.token_hex(8)
+                    jobs.put_nowait((job_id, *key))
+                    pending[key] = job_id
+                    report(job_id, "В очереди")
         except (ValueError, KeyError, TypeError):
             return self.send_error(400)
         except queue.Full:
@@ -132,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    threading.Thread(target=worker, daemon=True).start()
+    for _ in range(2):
+        threading.Thread(target=worker, daemon=True).start()
     print("Ключ для кнопки Firefox:", token, flush=True)
     print("Ожидаю загрузки. Эту сессию Termux можно свернуть.", flush=True)
     server.serve_forever()
