@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube в Termux
 // @namespace    https://github.com/Mifody-07/termux-youtube-button
-// @version      1.2.0
+// @version      1.2.1
 // @description  Сохранение аудио, видео и плейлистов на телефоне
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -113,8 +113,15 @@
     const main = button(box, '', () => send(!link().video, true));
     main.style.borderRadius = '18px 0 0 18px';
     main.style.verticalAlign = 'middle';
-    main.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" style="vertical-align:middle;margin-right:6px"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span></span>';
-    const title = main.querySelector('span');
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.style.cssText = 'width:20px;height:20px;vertical-align:middle;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.7';
+    const path = document.createElementNS(icon.namespaceURI, 'path');
+    path.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
+    icon.append(path);
+    const title = document.createElement('span');
+    main.append(icon, title);
     const more = button(box, '⌄', () => { menu.hidden = !menu.hidden; });
     more.setAttribute('aria-label', 'Другие варианты загрузки');
     more.style.cssText += 'border-radius:0 18px 18px 0;border-inline-start:1px solid color-mix(in srgb,currentColor 15%,transparent);vertical-align:middle';

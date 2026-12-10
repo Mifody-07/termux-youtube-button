@@ -9,7 +9,7 @@ curl -fL https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.2.
 Установщик обновляет пакеты Termux перед установкой зависимостей. Разреши доступ к файлам. Нажми Enter для папки `Download/YouTube` или введи абсолютный путь. Повторный запуск установщика позволяет сменить папку. Если в Termux уже работает `yd-start`, перед переустановкой останови его через Ctrl+C.
 
 1. Запусти `yd-start` в Termux, скопируй показанный ключ и сверни приложение. После остановки Termux или перезапуска телефона снова выполни `yd-start`.
-2. Установи [Tampermonkey для Firefox](https://addons.mozilla.org/android/addon/tampermonkey/). Открой [скрипт кнопки](https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.2.0/youtube-download.user.js) в Firefox Nightly и подтверди установку.
+2. Установи [Tampermonkey для Firefox](https://addons.mozilla.org/android/addon/tampermonkey/). Открой [скрипт кнопки](https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.2.1/youtube-download.user.js) в Firefox Nightly и подтверди установку.
 3. Открой выпуск на m.youtube.com, нажми «Скачать аудио» и вставь ключ. Разреши Tampermonkey соединяться с `127.0.0.1`, если он спросит. После переустановки Termux введи новый ключ через `▾ → Привязать`.
 4. Под кнопкой видны очередь, процент скачивания текущего потока, обработка и результат. Для плейлиста показывается номер записи. Держи сессию Termux работающей до завершения очереди. Готовые файлы открывай, например, в VLC.
 
