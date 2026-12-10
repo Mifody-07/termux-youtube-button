@@ -6,6 +6,7 @@ data="$HOME/.local/share/yd"
 config="$HOME/.config/yd"
 mkdir -p "$data" "$config"
 pkg update -y
+apt-get -o Dpkg::Options::=--force-confold upgrade -y
 pkg install -y libc++ python python-pip ffmpeg curl
 if ! command -v node >/dev/null; then pkg install -y nodejs; fi
 if [[ ! -d "$HOME/storage/downloads" ]]; then
