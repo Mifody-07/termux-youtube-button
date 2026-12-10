@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube в Termux
 // @namespace    https://github.com/Mifody-07/termux-youtube-button
-// @version      1.1.0
+// @version      1.2.0
 // @description  Сохранение аудио, видео и плейлистов на телефоне
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -15,14 +15,15 @@
 (() => {
     'use strict';
     const box = document.createElement('div');
-    box.style.cssText = 'display:block;clear:both;padding:6px 12px;font:14px sans-serif;color:inherit';
+    box.style.cssText = 'display:block;box-sizing:border-box;width:100%;clear:both;padding:6px 16px 8px;font:500 14px Roboto,Arial,sans-serif;color:inherit';
     const menu = document.createElement('div');
     const status = document.createElement('div');
     status.setAttribute('role', 'status');
     const bar = document.createElement('progress');
     bar.max = 100;
     bar.hidden = true;
-    bar.style.cssText = 'width:min(100%,320px);accent-color:#e33';
+    bar.style.cssText = 'box-sizing:border-box;width:100%;height:4px;margin:0;vertical-align:middle;border:0;border-radius:2px;overflow:hidden;accent-color:#f03';
+    status.style.cssText = 'font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;opacity:.85';
     let watching = '';
     function show(label, percent, active = false) {
         status.textContent = label;
@@ -32,6 +33,7 @@
     }
     function track(job) {
         watching = job;
+        let revision;
         function poll() {
             if (watching !== job) return;
             const retry = () => {
@@ -42,16 +44,18 @@
             GM_xmlhttpRequest({
                 method: 'POST', url: 'http://127.0.0.1:18765/status',
                 headers: {Authorization: `Bearer ${GM_getValue('token', '')}`, 'Content-Type': 'application/json'},
-                data: JSON.stringify({job}), timeout: 4000, ontimeout: retry, onerror: retry,
+                data: JSON.stringify({job, revision}), timeout: 12000, ontimeout: retry, onerror: retry,
                 onload: response => {
                     if (watching !== job) return;
                     if (response.status !== 200) {
                         show('Статус недоступен. Проверь Termux');
                         return;
                     }
-                    const {label, percent, done} = JSON.parse(response.responseText);
+                    const state = JSON.parse(response.responseText);
+                    const {label, percent, done} = state;
+                    revision = state.revision;
                     show(percent == null ? label : `${label}: ${Math.round(percent)}%`, percent, !done);
-                    if (!done) setTimeout(poll, 750);
+                    if (!done) setTimeout(poll, revision == null ? 300 : 0);
                 },
             });
         }
@@ -60,7 +64,7 @@
     function button(parent, label, action) {
         const el = document.createElement('button');
         el.textContent = label;
-        el.style.cssText = 'font:inherit;background:#333;color:white;border:0;border-radius:8px;padding:9px;cursor:pointer';
+        el.style.cssText = 'font:inherit;color:inherit;background:color-mix(in srgb,currentColor 10%,transparent);border:0;border-radius:18px;min-height:36px;padding:0 12px;cursor:pointer;';
         el.onclick = action;
         parent.append(el);
         return el;
@@ -107,7 +111,13 @@
         });
     }
     const main = button(box, '', () => send(!link().video, true));
-    button(box, '▾', () => { menu.hidden = !menu.hidden; });
+    main.style.borderRadius = '18px 0 0 18px';
+    main.style.verticalAlign = 'middle';
+    main.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" style="vertical-align:middle;margin-right:6px"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span></span>';
+    const title = main.querySelector('span');
+    const more = button(box, '⌄', () => { menu.hidden = !menu.hidden; });
+    more.setAttribute('aria-label', 'Другие варианты загрузки');
+    more.style.cssText += 'border-radius:0 18px 18px 0;border-inline-start:1px solid color-mix(in srgb,currentColor 15%,transparent);vertical-align:middle';
     box.append(menu, status, bar);
     let previous;
     function update() {
@@ -126,7 +136,7 @@
         if (anchor && anchor.nextElementSibling !== box) anchor.after(box);
         if (previous === location.href) return;
         previous = location.href;
-        main.textContent = video ? 'Скачать аудио' : 'Скачать плейлист в аудио';
+        title.textContent = video ? 'Скачать аудио' : 'Скачать плейлист в аудио';
         menu.replaceChildren();
         menu.hidden = true;
         watching = '';

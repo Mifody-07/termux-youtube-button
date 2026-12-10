@@ -6,7 +6,7 @@ import re
 import secrets
 import subprocess
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HOME = Path.home()
@@ -16,12 +16,14 @@ PORT = 18765
 jobs = queue.Queue(maxsize=24)
 token = (CONFIG / "token").read_text().strip()
 states = {}
-lock = threading.Lock()
+lock = threading.Condition()
 
 
 def report(job_id, label, percent=None, done=False):
     with lock:
-        states[job_id] = dict(label=label, percent=percent, done=done)
+        revision = states.get(job_id, {}).get("revision", 0) + 1
+        states[job_id] = dict(label=label, percent=percent, done=done, revision=revision)
+        lock.notify_all()
         if len(states) > 160:
             oldest = next((key for key, value in states.items() if value["done"]), None)
             if oldest:
@@ -41,7 +43,7 @@ def download(job):
     command = [
         str(DATA / "venv/bin/yt-dlp"), "--ignore-config", "--newline",
         "--js-runtimes", "node", "-P", str(root), "-o", template,
-        "--progress", "--progress-delta", "0.5", "--color", "never",
+        "--progress", "--progress-delta", "0.15", "--color", "never",
         "--progress-template",
         "download:YD|%(info.playlist_index)s|%(progress._percent_str)s|%(progress.status)s",
     ]
@@ -107,17 +109,20 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if self.path == "/status":
                 with lock:
-                    state = states.get(data["job"])
+                    job_id = data["job"]
+                    state = states.get(job_id)
+                    if state and not state["done"] and state["revision"] == data.get("revision"):
+                        lock.wait_for(lambda: states.get(job_id) is not state, timeout=8)
+                        state = states.get(job_id)
                 return self.reply(200 if state else 404, state)
             kind, item, audio = data["kind"], data["id"], data["audio"]
             pattern = {"video": r"[\w-]{11}", "playlist": r"[\w-]{2,150}"}[kind]
             if type(audio) is not bool or not re.fullmatch(pattern, item, re.ASCII):
                 return self.send_error(400)
             job_id = secrets.token_hex(8)
-            if jobs.full():
-                return self.send_error(429)
-            report(job_id, "В очереди")
-            jobs.put_nowait((job_id, kind, item, audio))
+            with lock:
+                jobs.put_nowait((job_id, kind, item, audio))
+                report(job_id, "В очереди")
         except (ValueError, KeyError, TypeError):
             return self.send_error(400)
         except queue.Full:
@@ -126,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("127.0.0.1", PORT), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     threading.Thread(target=worker, daemon=True).start()
     print("Ключ для кнопки Firefox:", token, flush=True)
     print("Ожидаю загрузки. Эту сессию Termux можно свернуть.", flush=True)
