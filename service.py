@@ -101,11 +101,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_POST(self):
-        if self.path not in ("/download", "/status"):
+        if self.path not in ("/download", "/status", "/pair"):
             return self.send_error(404)
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
                                    f"Bearer {token}".encode()):
             return self.send_error(403)
+        if self.path == "/pair":
+            return self.reply(200, {"paired": True})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 2048:

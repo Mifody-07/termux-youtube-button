@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube в Termux
 // @namespace    https://github.com/Mifody-07/termux-youtube-button
-// @version      1.3.0
+// @version      1.4.0
 // @description  Сохранение аудио, видео и плейлистов на телефоне
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -83,6 +83,7 @@
         const value = prompt('Вставь ключ из Termux (команда yd-start):');
         if (!value?.trim()) return '';
         GM_setValue('token', value.trim());
+        checkPair();
         return value.trim();
     }
     function send(playlist, audio) {
@@ -91,7 +92,6 @@
         if (!id) return;
         const token = GM_getValue('token', '') || pair();
         if (!token) return;
-        menu.hidden = true;
         watching = '';
         show('Отправляю…');
         const page = location.href;
@@ -114,26 +114,53 @@
                     return;
                 }
                 failed(code === 202 ? 'В очереди Termux' :
-                    code === 403 ? 'Нужен новый ключ: ▾ → Привязать' :
+                    code === 403 ? 'Нужен новый ключ: нажми «Привязать»' :
                     code === 429 ? 'Очередь заполнена' : `Ошибка ${code}`);
             },
         });
     }
-    const main = button(box, '', () => send(!link().video, true));
-    main.style.borderRadius = '18px 0 0 18px';
-    main.style.verticalAlign = 'middle';
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.style.cssText = 'width:20px;height:20px;vertical-align:middle;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.7';
-    const path = document.createElementNS(icon.namespaceURI, 'path');
-    path.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
-    icon.append(path);
-    const title = document.createElement('span');
-    main.append(icon, title);
-    const more = button(box, '⌄', () => { menu.hidden = !menu.hidden; });
-    more.setAttribute('aria-label', 'Другие варианты загрузки');
-    more.style.cssText += 'border-radius:0 18px 18px 0;border-inline-start:1px solid color-mix(in srgb,currentColor 15%,transparent);vertical-align:middle';
+    let pairing = 'Привязать';
+    function paintPair(el) {
+        el.textContent = pairing;
+        el.style.opacity = pairing === 'Привязано ✓' ? '.62' : '1';
+    }
+    let probe = 0;
+    function checkPair() {
+        const serial = ++probe;
+        const token = GM_getValue('token', '');
+        function finish(label) {
+            if (serial !== probe) return;
+            pairing = label;
+            document.querySelectorAll('button[data-yd-pair]').forEach(paintPair);
+            box.querySelectorAll('button[data-yd-pair]').forEach(paintPair);
+        }
+        if (!token) return finish('Привязать');
+        const offline = () => finish('Запустить Termux');
+        GM_xmlhttpRequest({
+            method: 'POST', url: 'http://127.0.0.1:18765/pair',
+            headers: {Authorization: `Bearer ${token}`}, timeout: 3500,
+            onerror: offline, ontimeout: offline,
+            onload: ({status}) => finish(status === 200 ? 'Привязано ✓' :
+                status === 403 ? 'Привязать' : 'Проверить связь'),
+        });
+    }
+    function actions(parent, start) {
+        const strip = document.createElement('div');
+        strip.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center';
+        const audio = button(strip, 'Скачать аудио', () => start(true));
+        const video = button(strip, 'Скачать видео', () => start(false));
+        const bind = button(strip, '', () => {
+            if (pairing === 'Запустить Termux') {
+                alert('Открой Termux, выполни yd-start и вернись в Firefox.');
+                checkPair();
+            } else pair();
+        });
+        bind.dataset.ydPair = '';
+        paintPair(bind);
+        parent.append(strip);
+        return {audio, video};
+    }
+    const main = actions(box, audio => send(!link().video, audio));
     box.append(menu, status, bar);
     const cards = new WeakMap();
     const cardSelector = 'ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-video-renderer,ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytm-lockup-view-model';
@@ -144,8 +171,6 @@
         const row = document.createElement('div');
         row.style.cssText = 'position:relative;z-index:1;padding:4px 16px 8px;font:500 13px Roboto,Arial,sans-serif';
         row.onclick = event => { event.preventDefault(); event.stopPropagation(); };
-        const options = document.createElement('span');
-        options.hidden = true;
         const label = document.createElement('small');
         label.style.cssText = 'display:block;line-height:1.5';
         const progress = bar.cloneNode(false);
@@ -165,7 +190,6 @@
             const token = GM_getValue('token', '') || pair();
             if (!token) return;
             active = null;
-            options.hidden = true;
             label.textContent = 'Отправляю…';
             progress.hidden = true;
             enqueue(video, false, audio, token, job => {
@@ -173,16 +197,8 @@
                 follow(job);
             }, msg => { label.textContent = msg; }, () => { label.textContent = 'Запусти yd-start в Termux'; });
         }
-        const quick = button(row, '', () => start(true));
-        quick.append(icon.cloneNode(true), 'Аудио');
-        quick.setAttribute('aria-label', 'Скачать аудио этого ролика');
-        const toggle = button(row, '⌄', () => { options.hidden = !options.hidden; });
-        toggle.setAttribute('aria-label', 'Варианты загрузки этого ролика');
-        quick.style.borderRadius = '18px 0 0 18px';
-        toggle.style.borderRadius = '0 18px 18px 0';
-        button(options, 'Скачать видео', () => start(false));
-        button(options, 'Привязать', pair);
-        row.append(options, label, progress);
+        actions(row, start);
+        row.append(label, progress);
         card.append(row);
         cards.set(card, {video, row});
         const job = sessionStorage.getItem(storageKey);
@@ -219,20 +235,21 @@
         if (anchor && anchor.nextElementSibling !== box) anchor.after(box);
         if (previous === location.href) return;
         previous = location.href;
-        title.textContent = video ? 'Скачать аудио' : 'Скачать плейлист в аудио';
+        main.audio.textContent = video ? 'Скачать аудио' : 'Плейлист в аудио';
+        main.video.textContent = video ? 'Скачать видео' : 'Плейлист в видео';
         menu.replaceChildren();
-        menu.hidden = true;
         watching = '';
         show('');
         const job = sessionStorage.getItem('yd-last-' + location.href);
         if (job) track(job);
-        if (video) button(menu, 'Скачать видео', () => send(false, false));
-        if (list) {
-            if (video) button(menu, 'Плейлист в аудио', () => send(true, true));
+        if (video && list) {
+            button(menu, 'Плейлист в аудио', () => send(true, true));
             button(menu, 'Плейлист в видео', () => send(true, false));
         }
-        button(menu, 'Привязать', pair);
     }
     update();
+    checkPair();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPair(); });
+    setInterval(() => { if (!document.hidden) checkPair(); }, 30000);
     setInterval(update, 800);
 })();
