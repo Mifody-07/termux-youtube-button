@@ -3,7 +3,7 @@
 В Termux с GitHub выполни:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.0.0/install.sh -o ~/install-yd.sh && bash ~/install-yd.sh
+curl -fL https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.0.1/install.sh -o ~/install-yd.sh && bash ~/install-yd.sh
 ```
 
 Разреши доступ к файлам. Нажми Enter для папки `Download/YouTube` или введи абсолютный путь. Повторный запуск установщика позволяет сменить папку. Если в Termux уже работает `yd-start`, перед переустановкой останови его через Ctrl+C.
