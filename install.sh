@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -eu
 umask 077
-base=https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.0.0
+base=https://raw.githubusercontent.com/Mifody-07/termux-youtube-button/v1.1.0
 data="$HOME/.local/share/yd"
 config="$HOME/.config/yd"
 mkdir -p "$data" "$config"
